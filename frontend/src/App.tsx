@@ -193,7 +193,7 @@ function Dashboard() {
           {groups.flatMap(group => group.links).filter(item => item.path !== '/' && item.path !== '/roadmap' && item.path !== '/identity' && item.path !== '/settings' && item.path !== '/audit' && item.path !== '/assets' && item.path !== '/endpoints' && item.path !== '/events' && item.path !== '/threats' && item.path !== '/network' && item.path !== '/vulnerabilities' && item.path !== '/threat-intelligence').map(item => <Route key={item.path} path={item.path} element={<Operations key={item.path+selectedId} org={selectedId} title={item.label}/>}/>)}
           <Route path="*" element={<section className="panel empty"><h1>Page not found</h1><Link className="button secondary" to="/">Return to overview</Link></section>}/>
         </Routes>
-        <footer><span>© Hauzral Technologies</span><span>CyberShield · Phase 22 readiness review</span></footer>
+        <footer><span>© Hauzral Technologies</span><span>CyberShield · Phase 23 integration checks</span></footer>
       </main>
     </div>
   </div>

@@ -6,7 +6,7 @@ from pydantic import BaseModel
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     service: str = "cybershield-api"
-    version: str = "0.22.0"
+    version: str = "0.23.0"
 
 
 class ReadinessResponse(BaseModel):

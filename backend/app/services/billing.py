@@ -1,5 +1,6 @@
 """No production gateway. Status comes from authenticated queries, never callbacks."""
 
+import json
 import os
 import re
 from base64 import b64encode
@@ -20,6 +21,36 @@ def mode():
     return "daraja-sandbox" if os.getenv("CS_MPESA_SANDBOX") == "1" else "simulation"
 
 
+def unique_object(entries):
+    result = {}
+    for k, v in entries:
+        if k in result:
+            raise ValueError("Duplicate provider field")
+        result[k] = v
+    return result
+
+
+def provider_json(client, method, path, **kwargs):
+    # Limit bytes before parsing. Disallow compressed and ambiguous responses.
+    with client.stream(method, path, **kwargs) as response:
+        response.raise_for_status()
+        if (
+            response.headers.get("content-encoding", "identity").lower() != "identity"
+            or response.headers.get("content-type", "").split(";")[0].strip().lower()
+            != "application/json"
+        ):
+            raise ValueError
+        raw = bytearray()
+        for chunk in response.iter_bytes():
+            if len(raw) + len(chunk) > 16384:
+                raise ValueError
+            raw.extend(chunk)
+        result = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+        if not isinstance(result, dict):
+            raise ValueError
+        return result
+
+
 def gateway(invoice, query=False):
     if mode() != "daraja-sandbox":
         raise HTTPException(503, "Sandbox disabled")
@@ -33,6 +64,8 @@ def gateway(invoice, query=False):
             or not url.hostname
             or url.username is not None
             or url.fragment
+            or url.query
+            or any(c.isspace() for c in callback)
             or url.port not in (None, 443)
             or not all((key, secret, passkey))
         ):
@@ -67,19 +100,22 @@ def gateway(invoice, query=False):
                 TransactionDesc="Lab plan",
             )
         with httpx.Client(
-            base_url=HOST, timeout=4, trust_env=False, follow_redirects=False
+            base_url=HOST,
+            timeout=4,
+            trust_env=False,
+            follow_redirects=False,
+            headers={"Accept-Encoding": "identity", "Accept": "application/json"},
         ) as client:
-            token = (
-                client.get("/oauth/v1/generate?grant_type=client_credentials", auth=(key, secret))
-                .raise_for_status()
-                .json()["access_token"]
-            )
-            if not isinstance(token, str) or not token.strip():
+            token = provider_json(
+                client,
+                "GET",
+                "/oauth/v1/generate?grant_type=client_credentials",
+                auth=(key, secret),
+            )["access_token"]
+            if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,2048}", token):
                 raise ValueError
-            res = (
-                client.post(path, json=payload, headers={"Authorization": "Bearer " + token})
-                .raise_for_status()
-                .json()
+            res = provider_json(
+                client, "POST", path, json=payload, headers={"Authorization": "Bearer " + token}
             )
         if str(res["ResponseCode"]) != "0":
             raise ValueError
@@ -97,7 +133,7 @@ def gateway(invoice, query=False):
         if code in {"1", "1032", "1037", "2001"}:
             return dict(state="failed")
         raise ValueError
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, RecursionError):
         raise HTTPException(502, "Sandbox unavailable or payment unverified") from None
 
 

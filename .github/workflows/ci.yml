@@ -23,8 +23,10 @@ jobs:
           --health-cmd "pg_isready -U cybershield_test -d cybershield_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           cache: pip
@@ -51,16 +53,47 @@ jobs:
           CS_TEST_DATABASE_URL: postgresql+psycopg://cybershield_test:ci_only_ephemeral_password@localhost:5432/cybershield_test
           CS_TEST_OWNER_DATABASE_URL: postgresql+psycopg://cybershield_test:ci_only_ephemeral_password@localhost:5432/cybershield_test
           CS_TEST_RUNTIME_DATABASE_URL: postgresql+psycopg://cybershield_runtime:ci_only_runtime_password@localhost:5432/cybershield_test
+      - run: alembic check
+        env:
+          CS_MIGRATION_DATABASE_URL: postgresql+psycopg://cybershield_test:ci_only_ephemeral_password@localhost:5432/cybershield_test
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Prepare isolated browser dependencies
+        run: |
+          npm ci --prefix ../frontend
+          python -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" install playwright==1.62.0
+      - name: Test browser and API over loopback
+        timeout-minutes: 8
+        env:
+          CS_TEST_RUNTIME_DATABASE_URL: postgresql+psycopg://cybershield_runtime:ci_only_runtime_password@localhost:5432/cybershield_test
+          CS_BROWSER_TEST: '1'
+        run: |
+          export BROWSER_PYTHON="$RUNNER_TEMP/browser/bin/python"
+          export CS_CHROMIUM_PATH="$(command -v google-chrome)"
+          bash ../scripts/browser-ci.sh
+      - name: Verify disposable backup and restore
+        env:
+          PG_TEST_CONTAINER: ${{ job.services.postgres.id }}
+          PG_TEST_OWNER: cybershield_test
+          PG_TEST_DB: cybershield_test
+          PG_TEST_RUNTIME: cybershield_runtime
+        run: bash ../scripts/restore-ci.sh
   frontend:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '22'
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
@@ -73,7 +106,9 @@ jobs:
       run:
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
       - run: cargo test --locked
       - run: cargo build --locked
@@ -81,5 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: bash scripts/check-images.sh
