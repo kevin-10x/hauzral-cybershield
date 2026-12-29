@@ -1,0 +1,11 @@
+[
+  {
+    "fixture_type": "lab_dns_review",
+    "expected_revision": 0,
+    "source_kind": "lab_catalog",
+    "source_reference": "LAB-DNS-REVIEW",
+    "enabled": true,
+    "valid_days": 7,
+    "synthetic": true
+  }
+]

@@ -1,0 +1,7 @@
+# CyberShield Console
+
+Tauri 2 opens the existing agent management route at https://localhost:8443/endpoints. The API, authentication, MFA, authorization and revocation rules are the same as the web application. It needs an already running trusted local TLS console and a certificate accepted by the OS. No installer, native commands, shell plugin, privileged IPC, local credential store or background agent is included. The wrapper does not start services. It denies off-origin navigation and new windows. The synthetic agent in ../agent remains separate.
+
+Use Rust 1.94, WebKitGTK 4.1 and the packages listed in Dockerfile on Linux. From this directory run cargo test --locked and cargo build --locked. Launch the resulting debug binary only on a machine with an approved local service. For distribution, build in release mode, sign the app, assess the target platform, check WebView patch levels and perform a visual test against the trusted service first. Never bypass TLS validation for a test.
+
+The ZIP includes bin/cybershield-console-linux-x86_64, an unsigned Linux development binary built with Rust 1.94 and the locked dependency versions. It requires GTK 3 and WebKitGTK 4.1 runtime libraries. Its SHA-256 is 36b1f93242489b66be20d37e3524482e110363ece18e500ad836589193bff81d. The build and navigation policy test ran headlessly. No GUI session, certificate enrollment or cross-platform installer was tested.

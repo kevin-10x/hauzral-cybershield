@@ -1,0 +1,44 @@
+services:
+  db:
+    environment: !override
+      POSTGRES_USER: cybershield
+      POSTGRES_DB: cybershield
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+  migrate:
+    environment: !override {}
+    secrets: [CS_DATABASE_URL, CS_MIGRATION_DATABASE_URL]
+  api:
+    ports: !reset []
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: [/tmp]
+    secrets: [CS_AUTH_KEY, CS_DATABASE_URL]
+    environment: !override
+      CS_TRUSTED_HOSTS: '["localhost","127.0.0.1","api"]'
+      CS_ENVIRONMENT: production
+      CS_REGISTRATION_ENABLED: "false"
+      CS_BROWSER_ORIGINS: '["https://${CS_PUBLIC_HOST:?set public DNS name}:8443"]'
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=3)"]
+  web:
+    ports: !override ["8443:8443"]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./infrastructure/nginx/tls.conf:/etc/nginx/conf.d/default.conf:ro
+    secrets: [cert,key]
+secrets:
+  db_password:
+    environment: POSTGRES_PASSWORD
+  CS_DATABASE_URL:
+    environment: CS_DATABASE_URL
+  CS_MIGRATION_DATABASE_URL:
+    environment: CS_MIGRATION_DATABASE_URL
+  CS_AUTH_KEY:
+    environment: CS_AUTH_KEY
+  cert:
+    file: ${CS_CERT:?certificate chain path}
+  key:
+    file: ${CS_KEY:?private key path}

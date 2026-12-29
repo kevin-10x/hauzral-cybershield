@@ -1,0 +1,141 @@
+"""No production gateway. Status comes from authenticated queries, never callbacks."""
+
+import os
+import re
+from base64 import b64encode
+from datetime import datetime, timedelta
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+import httpx
+from fastapi import HTTPException
+
+from app.core.security import now
+
+PRICES = {"team": 2500, "enterprise": 9500}
+HOST = "https://sandbox.safaricom.co.ke"
+
+
+def mode():
+    return "daraja-sandbox" if os.getenv("CS_MPESA_SANDBOX") == "1" else "simulation"
+
+
+def gateway(invoice, query=False):
+    if mode() != "daraja-sandbox":
+        raise HTTPException(503, "Sandbox disabled")
+    try:
+        key, secret, passkey, callback = [
+            os.environ["CS_MPESA_" + k] for k in ("KEY", "SECRET", "PASSKEY", "CALLBACK")
+        ]
+        url = urlsplit(callback)
+        if (
+            url.scheme != "https"
+            or not url.hostname
+            or url.username is not None
+            or url.fragment
+            or url.port not in (None, 443)
+            or not all((key, secret, passkey))
+        ):
+            raise ValueError
+        if query and (
+            invoice.get("gateway", "daraja-sandbox") != "daraja-sandbox"
+            or invoice.get("state") != "pending"
+        ):
+            raise ValueError
+        if not query and invoice["kes"] not in PRICES.values():
+            raise ValueError
+        stamp = datetime.now(ZoneInfo("Africa/Nairobi")).strftime("%Y%m%d%H%M%S")
+        short = "174379"
+        payload = dict(
+            BusinessShortCode=short,
+            Timestamp=stamp,
+            Password=b64encode((short + passkey + stamp).encode()).decode(),
+        )
+        if query:
+            path = "/mpesa/stkpushquery/v1/query"
+            payload.update(CheckoutRequestID=invoice["checkout"])
+        else:
+            path = "/mpesa/stkpush/v1/processrequest"
+            payload.update(
+                TransactionType="CustomerPayBillOnline",
+                Amount=invoice["kes"],
+                PartyA="254708374149",
+                PartyB=short,
+                PhoneNumber="254708374149",
+                CallBackURL=callback,
+                AccountReference=invoice["reference"],
+                TransactionDesc="Lab plan",
+            )
+        with httpx.Client(
+            base_url=HOST, timeout=4, trust_env=False, follow_redirects=False
+        ) as client:
+            token = (
+                client.get("/oauth/v1/generate?grant_type=client_credentials", auth=(key, secret))
+                .raise_for_status()
+                .json()["access_token"]
+            )
+            if not isinstance(token, str) or not token.strip():
+                raise ValueError
+            res = (
+                client.post(path, json=payload, headers={"Authorization": "Bearer " + token})
+                .raise_for_status()
+                .json()
+            )
+        if str(res["ResponseCode"]) != "0":
+            raise ValueError
+        checkout = res["CheckoutRequestID"]
+        merchant = res["MerchantRequestID"]
+        if not all(re.fullmatch("[a-zA-Z0-9_-]{4,100}", x) for x in (checkout, merchant)):
+            raise ValueError
+        if not query:
+            return dict(checkout=checkout, merchant=merchant, state="pending")
+        if checkout != invoice["checkout"] or merchant != invoice["merchant"]:
+            raise ValueError
+        code = str(res["ResultCode"])
+        if code == "0":
+            return activate()
+        if code in {"1", "1032", "1037", "2001"}:
+            return dict(state="failed")
+        raise ValueError
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        raise HTTPException(502, "Sandbox unavailable or payment unverified") from None
+
+
+def activate():
+    return dict(state="active", expires=(now() + timedelta(days=30)).isoformat())
+
+
+def active(d):
+    return d.get("state") == "active" and datetime.fromisoformat(d["expires"]) > now()
+
+
+def options(d, role):
+    if role != "owner":
+        return []
+    if d["state"] in ("dispatching", "uncertain"):
+        return ["close_unverified"] if now() >= datetime.fromisoformat(d["review_after"]) else []
+    if d["state"] == "pending":
+        return ["cancel", "simulate_success" if d["gateway"] == "simulation" else "check_payment"]
+    return ["cancel"] if active(d) else []
+
+
+def purchase(plan, rows, rid):
+    if plan not in PRICES:
+        raise HTTPException(422, "Unknown plan")
+    if any(
+        r.data["kind"] == "billing"
+        and (active(r.data) or r.data["state"] in ("pending", "dispatching", "uncertain"))
+        for r in rows
+    ):
+        raise HTTPException(409, "Existing subscription or checkout")
+    d = dict(
+        kind="billing",
+        state="pending",
+        gateway=mode(),
+        plan=plan,
+        kes=PRICES[plan],
+        reference=rid.hex[:12],
+    )
+    if mode() == "daraja-sandbox":
+        d.update(state="dispatching", review_after=(now() + timedelta(minutes=5)).isoformat())
+    return d

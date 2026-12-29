@@ -1,0 +1,10 @@
+.ops fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:16px}
+.ops .panel{padding:20px;min-width:0;overflow-wrap:anywhere}
+.ops summary,.ops button,.ops select{cursor:pointer;font-weight:600}
+.ops button,.ops select,.ops input{border:1px solid #8095aa66;border-radius:7px;padding:9px;margin:5px 6px 5px 0;background:#12344a;color:white;max-width:100%}
+.ops button:hover{background:#11655d}.ops button:disabled{opacity:.5}
+.ops dl{margin:12px 0;font-size:13px}.ops dl>div{display:grid;grid-template-columns:minmax(80px,22%) 1fr;border-top:1px solid #8498ab33;padding:6px 0;gap:10px}
+.ops dt{text-transform:capitalize;opacity:.8}.ops dd{margin:0;min-width:0}.ops dd dl{margin:0}
+.ops [role=alert]{color:#e35d51}.ops h3{margin:10px 0}
+@media(max-width:600px){.ops dl>div{display:block}.ops dt{font-weight:700}}
+.statsOps{display:flex;gap:24px;flex-wrap:wrap;margin:16px 0}.statsOps strong{display:block;font-size:26px;color:#168a80}
