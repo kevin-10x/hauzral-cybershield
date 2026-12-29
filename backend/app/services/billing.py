@@ -109,13 +109,28 @@ def active(d):
     return d.get("state") == "active" and datetime.fromisoformat(d["expires"]) > now()
 
 
+def entitled(d, environment):
+    # Neither simulation nor Daraja sandbox is evidence of a live settlement.
+    return (
+        environment in {"development", "test"}
+        and d.get("kind") == "billing"
+        and d.get("gateway") == mode()
+        and d.get("plan") in PRICES
+        and d.get("kes") == PRICES[d["plan"]]
+        and active(d)
+    )
+
+
 def options(d, role):
     if role != "owner":
         return []
     if d["state"] in ("dispatching", "uncertain"):
         return ["close_unverified"] if now() >= datetime.fromisoformat(d["review_after"]) else []
     if d["state"] == "pending":
-        return ["cancel", "simulate_success" if d["gateway"] == "simulation" else "check_payment"]
+        if d["gateway"] == "simulation":
+            return ["cancel", "simulate_success"] if mode() == "simulation" else ["cancel"]
+        # Closing a local record cannot cancel a provider request.
+        return ["check_payment"] if d["gateway"] == mode() == "daraja-sandbox" else []
     return ["cancel"] if active(d) else []
 
 

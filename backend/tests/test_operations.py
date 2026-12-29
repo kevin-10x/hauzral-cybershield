@@ -415,3 +415,39 @@ def test_queue_ingestion(identity, monkeypatch):
     assert responses[1]["duplicates"] == 2
     assert logs.flush(db, "", credential, key) == 0
     db.close()
+
+
+def test_payment_boundary(lab, identity, monkeypatch):
+    post, get, add, _, c, path, t = lab
+    monkeypatch.delenv("CS_MPESA_SANDBOX", raising=False)
+    analyst = add("analyst")
+    pending = post("subscribe", choice="team")
+    assert get()["payment_review"][0]["reference"] == pending["data"]["reference"]
+    assert "payment_review" not in get(analyst)
+    monkeypatch.setenv("CS_MPESA_SANDBOX", "1")
+    post("simulate_success", pending, code=403)
+    monkeypatch.delenv("CS_MPESA_SANDBOX")
+    post("simulate_success", pending)
+    assert get()["plan"] == "team"
+    url = path + "/exports/timeline"
+    monkeypatch.setenv("CS_MPESA_SANDBOX", "1")
+    assert get()["plan"] == "free"
+    assert call(c, "GET", url, t).status_code == 403
+    monkeypatch.delenv("CS_MPESA_SANDBOX")
+    monkeypatch.setattr(identity[1].state.settings, "environment", "production")
+    assert get()["gateway"] == "disabled" and get()["plan"] == "free"
+    assert call(c, "GET", url, t).status_code == 403
+
+
+def test_pending_provider_checkout_cannot_be_cancelled_locally(lab, monkeypatch):
+    from app.services import billing
+
+    post, get, *_ = lab
+    monkeypatch.setenv("CS_MPESA_SANDBOX", "1")
+    monkeypatch.setattr(
+        billing, "gateway", lambda _: dict(state="pending", merchant="test", checkout="pending")
+    )
+    pending = post("subscribe", choice="team")
+    post("cancel", pending, code=403)
+    post("subscribe", choice="enterprise", code=409)
+    assert get()["plan"] == "free"

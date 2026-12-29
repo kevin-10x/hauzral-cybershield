@@ -2,7 +2,7 @@
 
 A hybrid defensive cybersecurity platform under **Hauzral Technologies**.
 
-**Version 0.21.0 · Phase 21 hardening. See [verification, checklist and limitations](docs/PHASE21.md).** FastAPI, React/TypeScript, PostgreSQL 16,
+**Version 0.22.0 · Phase 22 readiness. See [verification, checklist and limitations](docs/PHASE22.md).** FastAPI, React/TypeScript, PostgreSQL 16,
 and Alembic. This development build has working account registration, sign-in,
 organization creation, invitations, roles, rotating sessions, TOTP MFA and recovery codes.
 Phase 3 adds measured organization identity posture, time-filtered audit activity, persisted

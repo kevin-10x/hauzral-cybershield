@@ -24,7 +24,7 @@ def client():
 def test_health(client):
     response = client.get("/api/v1/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "cybershield-api", "version": "0.21.0"}
+    assert response.json() == {"status": "ok", "service": "cybershield-api", "version": "0.22.0"}
 
 
 def test_readiness_without_database(client):

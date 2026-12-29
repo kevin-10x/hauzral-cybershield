@@ -143,7 +143,7 @@ def overview(organization_id: UUID, db: Db, actor: Actor, settings: Config):
     role = member.role_name
     uid = str(actor.user.id)
     plan = next(
-        (r.data["plan"] for r in rows if r.data["kind"] == "billing" and billing.active(r.data)),
+        (r.data["plan"] for r in rows if billing.entitled(r.data, settings.environment)),
         "free",
     )
     rows = [r for r in rows if role == "owner" or r.data["kind"] != "billing"]
@@ -182,7 +182,23 @@ def overview(organization_id: UUID, db: Db, actor: Actor, settings: Config):
         file_changes=sum(r.data["state"] == "changed" for r in rows),
         flagged_email=sum(r.data["kind"] == "email" and bool(r.data["signals"]) for r in rows),
     )
-    output.update(plan=plan, gateway=billing.mode(), prices=billing.PRICES)
+    output.update(
+        plan=plan,
+        gateway="disabled" if settings.environment == "production" else billing.mode(),
+        prices=billing.PRICES,
+    )
+    if role == "owner":
+        output["payment_review"] = [
+            {
+                "reference": r.data["reference"],
+                "state": r.data["state"],
+                "gateway": r.data["gateway"],
+                "updated": r.at,
+            }
+            for r in rows
+            if r.data["kind"] == "billing"
+            and r.data["state"] in ("pending", "dispatching", "uncertain")
+        ]
     return output
 
 
@@ -396,14 +412,14 @@ def transition(
 
 
 @router.get("/exports/timeline")
-def export_timeline(organization_id: UUID, db: Db, actor: Actor):
+def export_timeline(organization_id: UUID, db: Db, actor: Actor, settings: Config):
     _, member = authorize(db, actor.user, organization_id, "intelligence:read")
     require(member.role_name in admins, 403)
     plan = next(
         (
             r.data["plan"]
             for r in latest(db, organization_id)
-            if r.data["kind"] == "billing" and billing.active(r.data)
+            if billing.entitled(r.data, settings.environment)
         ),
         None,
     )

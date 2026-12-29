@@ -386,6 +386,7 @@ def main():
         expect(desktop.get_by_text("Restrict bucket access")).to_be_visible()
         desktop.locator('.ops summary').filter(has_text="Subscription").click()
         desktop.get_by_role("button",name="team · KES 2500").click()
+        expect(desktop.get_by_text("Checkouts awaiting reconciliation")).to_be_visible()
         desktop.get_by_role("button",name="simulate success").click()
         expect(desktop.get_by_role("button",name="Export team incident timeline")).to_be_visible()
         desktop.locator(".ops").get_by_role("button",name="cancel",exact=True).click()

@@ -5,7 +5,7 @@ import {useAuth} from './auth'
 import './operations.css'
 
 type Entry={record_id:string,version:number,action:string,actor_id:string,at:string,actions:string[],data:Record<string,unknown>&{kind:string,state:string,source?:string,assignee?:string}}
-type Board={plan:string,gateway:string,prices:Record<string,number>,metrics:Record<string,number>,protected:boolean,role:string,controls:Record<string,number>,organization_id:string,writable:boolean,members:Record<string,string>,evidence:Record<string,unknown>,records:Entry[]}
+type Board={payment_review?:{reference:string,state:string,gateway:string,updated:string}[],plan:string,gateway:string,prices:Record<string,number>,metrics:Record<string,number>,protected:boolean,role:string,controls:Record<string,number>,organization_id:string,writable:boolean,members:Record<string,string>,evidence:Record<string,unknown>,records:Entry[]}
 export function details(data:Record<string,unknown>){
  return Object.entries(data).map(([k,v])=><div key={k}><dt>{k.replaceAll('_',' ')}</dt><dd>{typeof v==='object'&&v!==null?<dl>{details(v as Record<string,unknown>)}</dl>:String(v)}</dd></div>)
 }
@@ -59,7 +59,13 @@ export default function Operations({org,title}:{org?:string,title:string}){
  {!content&&!board.records.some(r=>r.data.kind==='incident')&&<p>No cases yet. Open an incident from retained evidence in the SOC Command Center.</p>}
  {soc&&board.role==='owner'&&<details className="panel"><summary>Subscription · {board.plan} · {board.gateway}</summary>
  <p>Illustrative KES pricing for 30 days. No automatic renewal. Cancellation ends lab access immediately. Sandbox uses only the provider test number.</p>
- {board.writable&&Object.entries(board.prices).map(([plan,price])=><button key={plan} onClick={()=>act('subscribe',undefined,plan)}>{plan} · KES {price}</button>)}</details>}
+ {!!board.payment_review?.length&&<div role="status">
+ <h3>Checkouts awaiting reconciliation</h3>
+ {board.payment_review.map(item=><p key={item.reference}>{item.reference} · {item.gateway} · {item.state} · {new Date(item.updated).toLocaleString()}</p>)}
+ <p>Review the billing queue before retrying. A provider request must be reconciled in its original sandbox.</p>
+ <button type="button" onClick={()=>{search('');choose('billing')}}>Show billing queue</button>
+ </div>}
+ {board.writable&&!board.payment_review?.length&&Object.entries(board.prices).map(([plan,price])=><button key={plan} onClick={()=>act('subscribe',undefined,plan)}>{plan} · KES {price}</button>)}</details>}
  <section className="panel"><div className="eyebrow">Workspace activity · current snapshot</div><div className="statsOps">{Object.entries(board.metrics).map(([k,v])=><div key={k}><strong>{v}</strong> {k.replaceAll('_',' ')}</div>)}</div>
  <input type="search" aria-label="Filter activity" value={filter} onChange={e=>search(e.target.value)} placeholder="Filter by ID, status, action…"/>
  <select aria-label="Queue" value={queue} onChange={e=>choose(e.target.value)}>{(content?['all','file','email']:['all','open','resolved','pending approval','posture','billing']).map(q=><option key={q}>{q}</option>)}</select></section>

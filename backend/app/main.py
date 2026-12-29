@@ -35,7 +35,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     docs_enabled = config.environment != "production"
     application = FastAPI(
         title="Hauzral CyberShield API",
-        version="0.21.0",
+        version="0.22.0",
         docs_url="/docs" if docs_enabled else None,
         redoc_url=None,
         openapi_url="/openapi.json" if docs_enabled else None,
