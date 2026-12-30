@@ -1,6 +1,6 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 import pytest
@@ -10,7 +10,13 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.db.tenant import set_identity, set_tenant
-from app.schemas.assets import AssetInput, AuthorizationInput
+from app.schemas.assets import (
+    AssetInput,
+    AssetOutput,
+    AuthorizationInput,
+    AuthorizationOutput,
+    InventorySummary,
+)
 from tests.test_identity import call, invitation, orgs, register
 
 DATABASE = os.getenv("CS_TEST_RUNTIME_DATABASE_URL")
@@ -71,6 +77,73 @@ def create(client, path, token, **changes):
 def test_asset_input_rejects_non_single_targets(field, invalid):
     with pytest.raises(ValidationError):
         AssetInput(**{**BASE, field: invalid})
+
+
+def test_asset_and_authorization_output_timestamps_are_canonical_utc():
+    original = datetime(2026, 12, 30, 11, 9, 26, 391042, tzinfo=timezone(timedelta(hours=3)))
+    canonical = original.astimezone(UTC)
+    # The timestamp is equivalent whether returned from an EAT DB or created in UTC.
+    asset = dict(
+        id=uuid4(),
+        organization_id=uuid4(),
+        created_by=uuid4(),
+        name="Fictional test asset",
+        category="application",
+        environment="test",
+        owner_reference="Lab",
+        hostname=None,
+        ip_address=None,
+        state="registered",
+        version=1,
+        created_at=original,
+        updated_at=original,
+        archived_at=None,
+        authorization_status="none",
+    )
+    response = AssetOutput.model_validate(asset).model_dump(mode="json")
+    assert response["created_at"] == response["updated_at"] == "2026-12-30T08:09:26.391042Z"
+    assert response["archived_at"] is None
+    assert (
+        AssetOutput.model_validate(
+            dict(asset, created_at=canonical, updated_at=canonical)
+        ).model_dump(mode="json")
+        == response
+    )
+    archived = AssetOutput.model_validate(dict(asset, archived_at=original)).model_dump(mode="json")
+    assert archived["archived_at"] == response["updated_at"]
+    summary = InventorySummary(
+        organization_id=asset["organization_id"],
+        generated_at=original,
+        registered=1,
+        documented=0,
+        archived=0,
+    ).model_dump(mode="json")
+    assert summary["generated_at"] == response["updated_at"]
+    approval = AuthorizationOutput(
+        id=uuid4(),
+        organization_id=asset["organization_id"],
+        asset_id=asset["id"],
+        asset_version=1,
+        asset_name=asset["name"],
+        target_hostname=None,
+        target_ip_address=None,
+        scope="inventory_review",
+        purpose="Synthetic lab",
+        evidence_reference="LAB-UTC",
+        approved_by=asset["created_by"],
+        valid_from=original,
+        expires_at=original,
+        created_at=original,
+        version=1,
+        revoked_at=original,
+        revoked_by=None,
+        revocation_reason=None,
+        status="revoked",
+    ).model_dump(mode="json")
+    assert all(
+        approval[field] == response["updated_at"]
+        for field in ("valid_from", "expires_at", "created_at", "revoked_at")
+    )
 
 
 def test_normalized_address_and_hostname():
