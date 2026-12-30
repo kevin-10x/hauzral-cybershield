@@ -102,6 +102,8 @@ def register(
     if not settings.registration_enabled:
         raise HTTPException(403, "Registration disabled")
     email = str(payload.email).casefold()
+    if settings.public_lab and not email.endswith("@example.com"):
+        raise HTTPException(422, "Use a fictional address ending in @example.com")
     throttle(request, db, settings, "register", email, limit=4, seconds=3600, ip_limit=20)
     user = User(
         email=email,

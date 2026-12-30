@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     # Separate migration owner credentials from the restricted runtime login.
     migration_database_url: SecretStr | None = None
     auth_key: SecretStr | None = None
+    public_lab: bool = False
     registration_enabled: bool = True
     browser_origins: list[str] = [
         "http://localhost:5173",

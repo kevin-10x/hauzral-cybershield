@@ -42,14 +42,14 @@ export default function Login() {
       {(error || initialError && !busy) && <div role="alert" className="form-error">{error || initialError}</div>}
       <form className="form-stack" onSubmit={submit}>
         {mode==='register' && <label>Full name<input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e=>setName(e.target.value)} placeholder="Your full name"/></label>}
-        <label>Email address<input required type="email" autoComplete="email" value={email} onChange={e=>{setEmail(e.target.value);setMfa(false);setCode('')}} placeholder="you@company.com"/></label>
+        <label>Email address<input required type="email" autoComplete="email" value={email} onChange={e=>{setEmail(e.target.value);setMfa(false);setCode('')}} placeholder={location.hostname.endsWith('.onrender.com')?'alias@example.com':'you@company.com'}/></label>
         <label>Password<div className="password-field"><input required type={show?'text':'password'} autoComplete={mode==='register'?'new-password':'current-password'} minLength={mode==='register'?12:1} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} placeholder={mode==='register'?'At least 12 characters':'Enter your password'}/><button type="button" className="icon-button" onClick={()=>setShow(!show)} aria-label={show?'Hide password':'Show password'}>{show?<EyeOff size={17}/>:<Eye size={17}/>}</button></div></label>
         {mode==='register' && <label>Organization name <span className="optional">(optional)</span><input maxLength={120} value={organization} onChange={e=>setOrganization(e.target.value)} placeholder="Your business or organization"/></label>}
         {mfa && <label>Authenticator or recovery code<input required autoComplete="one-time-code" maxLength={40} value={code} onChange={e=>setCode(e.target.value)} placeholder="Enter code"/></label>}
         <button type="submit" className="button primary auth-submit" disabled={busy}>{busy?'Please wait…':mode==='register'?'Create account':mfa?'Verify and sign in':'Sign in'}<ArrowRight size={17}/></button>
       </form>
       <div className="auth-toggle">{mode==='register'?'Already have an account?':'New to CyberShield?'} <button onClick={()=>changeMode(mode==='register'?'login':'register')} type="button" disabled={busy}>{mode==='register'?'Sign in':'Create an account'}</button></div>
-      <p className="auth-note">Local development only. Email verification, public production deployment and live threat monitoring are not enabled.</p>
+      <p className="auth-note">{location.hostname.endsWith('.onrender.com') ? 'Public learning lab. Choose a unique alias@example.com and a new password. Use fictional names and test data only. No live monitoring or payments.' : 'Local development only. Email verification, public production deployment and live threat monitoring are not enabled.'}</p>
     </div></main>
   </div>
 }

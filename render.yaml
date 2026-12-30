@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: hauzral-cybershield
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/Render.Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: CS_RENDER_SECRET
+        sync: false
+      - key: CS_DATABASE_URL
+        sync: false
