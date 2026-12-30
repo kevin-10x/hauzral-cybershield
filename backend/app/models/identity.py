@@ -19,7 +19,8 @@ from app.db.base import Base
 
 
 class User(Base):
-    google_subject: Mapped[str | None] = mapped_column(String(255), unique=True)
+    __table_args__ = (UniqueConstraint("google_subject", name="users_google_subject_key"),)
+    google_subject: Mapped[str | None] = mapped_column(String(255))
     __tablename__ = "users"
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     email: Mapped[str] = mapped_column(String(320), unique=True)
