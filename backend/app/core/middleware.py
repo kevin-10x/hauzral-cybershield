@@ -36,7 +36,9 @@ async def request_context(request: Request, call_next) -> Response:
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Cache-Control"] = "no-store"
     if request.url.path not in {"/docs", "/docs/oauth2-redirect", "/redoc"}:
-        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        response.headers.setdefault(
+            "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"
+        )
     route = getattr(request.scope.get("route"), "path", "<unmatched>")
     logger.info(
         "request_completed",
