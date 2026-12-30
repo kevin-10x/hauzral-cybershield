@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
-from sqlalchemy import select
+from sqlalchemy import and_, select
 
 from app.api.dependencies import Actor, Config, Db, browser_mutation
 from app.core.security import audit, now
@@ -15,6 +15,7 @@ from app.models import (
     Membership,
     SecurityAlert,
     User,
+    VulnerabilityAssessment,
     VulnerabilityFinding,
 )
 from app.models.operations import journal as log
@@ -23,11 +24,10 @@ from app.services.auth.throttle import throttle
 from app.services.organizations.core import authorize
 
 router = APIRouter(prefix="/organizations/{organization_id}/operations", tags=["Operations"])
-sources = {"alert": SecurityAlert, "match": IntelligenceMatch, "finding": VulnerabilityFinding}
+sources = {"alert": SecurityAlert, "match": IntelligenceMatch}
 fields = {
     "alert": "asset_id rule_id rule_version matched_count",
     "match": "asset_id indicator_id event_id fixture_type",
-    "finding": "asset_id assessment_id fixture_type severity",
 }
 admins = {"owner", "admin"}
 
@@ -97,6 +97,31 @@ def evidence(db, org):
             result[kind + ":" + str(row.id)] = {
                 k: str(getattr(row, k)) for k in fields[kind].split()
             }
+    # A finding belongs to an assessment, which owns the asset reference.
+    # Match on both tenant and assessment ID even though RLS also applies.
+    findings = db.execute(
+        select(VulnerabilityFinding, VulnerabilityAssessment.asset_id)
+        .join(
+            VulnerabilityAssessment,
+            and_(
+                VulnerabilityAssessment.organization_id == VulnerabilityFinding.organization_id,
+                VulnerabilityAssessment.id == VulnerabilityFinding.assessment_id,
+            ),
+        )
+        .where(
+            VulnerabilityFinding.organization_id == org,
+            VulnerabilityAssessment.organization_id == org,
+        )
+        .order_by(VulnerabilityFinding.id)
+        .limit(100)
+    )
+    for finding, asset_id in findings:
+        result["finding:" + str(finding.id)] = {
+            "asset_id": str(asset_id),
+            "assessment_id": str(finding.assessment_id),
+            "fixture_type": finding.fixture_type,
+            "severity": finding.severity,
+        }
     return result
 
 
