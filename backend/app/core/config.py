@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     migration_database_url: SecretStr | None = None
     auth_key: SecretStr | None = None
     public_lab: bool = False
+    google_client_id: str | None = None
     registration_enabled: bool = True
     browser_origins: list[str] = [
         "http://localhost:5173",

@@ -16,6 +16,7 @@ anyio==4.16.0
     # via
     #   -c requirements-dev.txt
     #   fastapi
+    #   httpx
     #   starlette
     #   watchfiles
 argon2-cffi==25.1.0
@@ -26,11 +27,21 @@ argon2-cffi-bindings==26.2.0
     # via
     #   -c requirements-dev.txt
     #   argon2-cffi
+certifi==2026.11.20
+    # via
+    #   -c requirements-dev.txt
+    #   httpcore
+    #   httpx
+    #   requests
 cffi==2.1.1
     # via
     #   -c requirements-dev.txt
     #   argon2-cffi-bindings
     #   cryptography
+charset-normalizer==3.5.3
+    # via
+    #   -c requirements-dev.txt
+    #   requests
 click==8.5.1
     # via
     #   -c requirements-dev.txt
@@ -39,6 +50,7 @@ cryptography==50.0.2
     # via
     #   -c requirements-dev.txt
     #   -r requirements.in
+    #   google-auth
 dnspython==2.9.2
     # via
     #   -c requirements-dev.txt
@@ -51,6 +63,10 @@ fastapi==0.169.1
     # via
     #   -c requirements-dev.txt
     #   -r requirements.in
+google-auth==2.63.7
+    # via
+    #   -c requirements-dev.txt
+    #   -r requirements.in
 greenlet==3.5.6
     # via
     #   -c requirements-dev.txt
@@ -58,16 +74,27 @@ greenlet==3.5.6
 h11==0.16.0
     # via
     #   -c requirements-dev.txt
+    #   httpcore
     #   uvicorn
+httpcore==1.0.9
+    # via
+    #   -c requirements-dev.txt
+    #   httpx
 httptools==0.9.0
     # via
     #   -c requirements-dev.txt
     #   uvicorn
+httpx==0.29.0
+    # via
+    #   -c requirements-dev.txt
+    #   -r requirements.in
 idna==3.22
     # via
     #   -c requirements-dev.txt
     #   anyio
     #   email-validator
+    #   httpx
+    #   requests
 mako==1.4.3
     # via
     #   -c requirements-dev.txt
@@ -88,6 +115,14 @@ psycopg-binary==3.3.11
     # via
     #   -c requirements-dev.txt
     #   psycopg
+pyasn1==0.6.5
+    # via
+    #   -c requirements-dev.txt
+    #   pyasn1-modules
+pyasn1-modules==0.4.2
+    # via
+    #   -c requirements-dev.txt
+    #   google-auth
 pycparser==3.12
     # via
     #   -c requirements-dev.txt
@@ -118,6 +153,10 @@ pyyaml==6.0.5
     # via
     #   -c requirements-dev.txt
     #   uvicorn
+requests==2.34.2
+    # via
+    #   -c requirements-dev.txt
+    #   google-auth
 sqlalchemy==2.0.59
     # via
     #   -c requirements-dev.txt
@@ -151,6 +190,10 @@ tzdata==2026.6
     # via
     #   -c requirements-dev.txt
     #   -r requirements.in
+urllib3==2.8.1
+    # via
+    #   -c requirements-dev.txt
+    #   requests
 uvicorn==0.58.0
     # via
     #   -c requirements-dev.txt
@@ -167,6 +210,3 @@ websockets==17.4
     # via
     #   -c requirements-dev.txt
     #   uvicorn
-certifi==2026.11.20
-httpcore==1.0.9
-httpx==0.29.0

@@ -109,3 +109,9 @@ class MFASetupOutput(BaseModel):
 
 class MFARecoveryOutput(BaseModel):
     recovery_codes: list[str]
+
+
+class GoogleInput(StrictModel):
+    credential: SecretStr = Field(min_length=20, max_length=8192)
+    password: SecretStr | None = Field(default=None, min_length=12, max_length=128)
+    code: SecretStr | None = Field(default=None, min_length=1, max_length=40)

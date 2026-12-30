@@ -5,7 +5,7 @@ type AuthContextType = {
   user: Account | null
   loading: boolean
   initialError: string
-  authenticate: (path: '/auth/login'|'/auth/register', body: unknown) => Promise<void>
+  authenticate: (path: '/auth/login'|'/auth/register'|'/auth/google', body: unknown) => Promise<void>
   request: <T>(path: string, options?: ApiOptions) => Promise<T>
   reloadUser: () => Promise<void>
   logout: () => Promise<void>
@@ -52,7 +52,7 @@ export function AuthProvider({children}: {children: ReactNode}) {
     }).finally(() => setLoading(false))
   }, [refresh])
 
-  const authenticate = useCallback(async (path: '/auth/login'|'/auth/register', body: unknown) => {
+  const authenticate = useCallback(async (path: '/auth/login'|'/auth/register'|'/auth/google', body: unknown) => {
     const result = await withRefreshLock(() => identityRequest<Credentials>(path,{method:'POST',body}))
     apply(result)
   }, [apply])

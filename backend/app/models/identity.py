@@ -19,6 +19,7 @@ from app.db.base import Base
 
 
 class User(Base):
+    google_subject: Mapped[str | None] = mapped_column(String(255), unique=True)
     __tablename__ = "users"
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     email: Mapped[str] = mapped_column(String(320), unique=True)

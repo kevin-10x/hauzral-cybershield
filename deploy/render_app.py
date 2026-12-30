@@ -18,7 +18,7 @@ if len(secret) < 32:
     raise ValueError("Generate a fresh Render secret")
 os.environ.update(
     CS_AUTH_KEY=base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest()).decode(),
-    CS_PUBLIC_LAB="true",
+    CS_GOOGLE_CLIENT_ID="123284055132-gok0a3veei6g7ue7r44k3o6ageh0h248.apps.googleusercontent.com",
     CS_REGISTRATION_ENABLED="true",
     CS_ENVIRONMENT="production",
     CS_BROWSER_ORIGINS=json.dumps(["https://" + host]),
@@ -49,12 +49,15 @@ app.mount("/assets", StaticFiles(directory="dist/assets"))
 
 @app.get("/{path:path}", include_in_schema=False)
 def index(path: str):
+    if path == "privacy":
+        return FileResponse("privacy.html")
     if path.split("/", 1)[0] == "api":
         from fastapi import HTTPException
         raise HTTPException(404)
     return FileResponse("dist/index.html", headers={
-        "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
-        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
         "X-Content-Type-Options": "nosniff",
     })
 

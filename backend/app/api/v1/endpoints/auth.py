@@ -30,6 +30,7 @@ from app.models import AuthSession, RecoveryCode, User
 from app.schemas.identity import (
     DisableMFAInput,
     FactorInput,
+    GoogleInput,
     LoginInput,
     MFARecoveryOutput,
     MFASetupOutput,
@@ -38,6 +39,7 @@ from app.schemas.identity import (
     TokenOutput,
     UserOutput,
 )
+from app.services.auth import google
 from app.services.auth.throttle import throttle
 from app.services.organizations.core import create_organization
 
@@ -102,6 +104,8 @@ def register(
     if not settings.registration_enabled:
         raise HTTPException(403, "Registration disabled")
     email = str(payload.email).casefold()
+    if settings.google_client_id:
+        raise AuthError(403, "google_required", "Use Google to verify your email and sign up.")
     if settings.public_lab and not email.endswith("@example.com"):
         raise HTTPException(422, "Use a fictional address ending in @example.com")
     throttle(request, db, settings, "register", email, limit=4, seconds=3600, ip_limit=20)
@@ -281,3 +285,56 @@ def mfa_disable(payload: DisableMFAInput, actor: Actor, request: Request, db: Db
     revoke_other_families(db, user.id, actor.session.family_id)
     audit(db, "auth.mfa_disabled", user.id)
     db.commit()
+
+
+@router.post("/google/config", dependencies=mutating)
+def google_config(response: Response, settings: Config):
+    if not settings.google_client_id:
+        return {"client_id": None}
+    return google.challenge(response, settings)
+
+
+@router.post("/google", response_model=TokenOutput, dependencies=mutating)
+def google_login(
+    payload: GoogleInput, request: Request, response: Response, db: Db, settings: Config
+):
+    cookie = request.cookies.get(google.COOKIE, "")
+    throttle(request, db, settings, "google_start", cookie, limit=12, ip_limit=150)
+    subject, email, name = google.identity(settings, payload.credential.get_secret_value(), cookie)
+    throttle(request, db, settings, "google", subject, limit=12, ip_limit=150)
+    user = db.scalar(select(User).where(User.google_subject == subject).with_for_update())
+    if user is None:
+        if not settings.registration_enabled:
+            raise HTTPException(403)
+        if db.scalar(select(User.id).where(User.email == email)):
+            raise AuthError(409, "account_exists", "Use your existing password to sign in.")
+        if not payload.password:
+            raise AuthError(409, "google_setup", "Choose a new CyberShield password.")
+        user = User(
+            email=email,
+            google_subject=subject,
+            full_name=name,
+            password_hash=PASSWORDS.hash(payload.password.get_secret_value()),
+        )
+        db.add(user)
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            raise AuthError(
+                409, "account_exists", "Account already exists. Sign in again."
+            ) from None
+        set_identity(db, user.id, email)
+        audit(db, "user.registered", user.id)
+    elif not user.active or user.email != email:
+        raise invalid_credentials()
+    if user.mfa_secret:
+        if payload.code is None:
+            raise AuthError(401, "mfa_required", "Enter your authenticator or recovery code")
+        if not verify_factor(db, user, payload.code.get_secret_value(), settings):
+            raise invalid_credentials()
+    record, access, refresh = issue_credentials(db, user.id)
+    audit(db, "auth.login", user.id)
+    db.commit()
+    response.delete_cookie(google.COOKIE, secure=True, httponly=True, samesite="strict")
+    return credentials_response(response, user, record, access, refresh, settings)

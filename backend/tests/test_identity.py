@@ -478,3 +478,65 @@ def test_mfa_storage_encrypted(identity):
             assert encrypted and secret not in encrypted
     finally:
         engine.dispose()
+
+
+def test_google_register_and_sign_in(monkeypatch):
+    from app.services.auth.google import id_token
+
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=DATABASE,
+        auth_key=Fernet.generate_key().decode(),
+        trusted_hosts=["testserver"],
+        browser_origins=["https://testserver"],
+        google_client_id="client",
+    )
+    claims = {
+        "aud": "client",
+        "sub": uuid4().hex,
+        "email_verified": True,
+        "email": f"g-{uuid4().hex}@example.org",
+        "name": "Test Person",
+    }
+
+    def verified(token, fetch, audience):
+        assert audience == "client"
+        return claims
+
+    monkeypatch.setattr(id_token, "verify_oauth2_token", verified)
+    with TestClient(
+        create_app(settings), base_url="https://testserver", client=(uuid4().hex, 50000)
+    ) as client:
+
+        def login(**kwargs):
+            return call(client, "POST", "/auth/google", json={"credential": "a" * 80, **kwargs})
+
+        def begin():
+            return call(client, "POST", "/auth/google/config").json()["nonce"]
+
+        assert (
+            call(
+                client,
+                "POST",
+                "/auth/register",
+                json={"email": claims["email"], "password": PASSWORD, "full_name": "Test Person"},
+            ).status_code
+            == 403
+        )
+        assert login().status_code == 401
+        nonce = begin()
+        claims["nonce"] = "wrong"
+        assert login().status_code == 401
+        claims.update(nonce=nonce, email_verified=False)
+        assert login().status_code == 401
+        claims["email_verified"] = True
+        assert login().json()["error"]["code"] == "google_setup"
+        created = login(password=PASSWORD)
+        assert created.status_code == 200, created.text
+        assert created.json()["user"]["email"] == claims["email"]
+        assert login().status_code == 401
+        claims["nonce"] = begin()
+        assert login().json()["user"]["id"] == created.json()["user"]["id"]
+        claims.update(nonce=begin(), sub=uuid4().hex)
+        assert login(password=PASSWORD).status_code == 409
