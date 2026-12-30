@@ -59,6 +59,83 @@ def test_incidents(lab):
     assert get()["records"][0]["data"]["state"] == "resolved"
 
 
+def test_finding_alert_and_match_evidence_with_tenant_isolation(identity):
+    from tests.test_detections import create as create_rule
+    from tests.test_detections import evaluate as evaluate_rule
+    from tests.test_vulnerabilities import recorded
+
+    c, _ = identity
+    owner, assets, endpoint_asset, _, base, agent = prepare(c)
+    token = owner["access_token"]
+    org = assets.removesuffix("/assets")
+    path = org + "/operations"
+    assert submit(c, agent["credential"], event("integrity_test_failed")).status_code == 200
+    assert publish(c, base, token).is_success
+    assert evaluate(c, base, token).is_success
+    create_rule(c, org, token, threshold=1)
+    assert evaluate_rule(c, org, token)["created_alerts"] == 1
+
+    def add_finding(acct=None, asset_path=None):
+        acct, asset_path, asset, _, vpath, assessment = recorded(
+            c, owner=acct, assets=asset_path, kinds=["documentation_fixture"]
+        )
+        resp = call(
+            c, "GET", vpath + "/findings?assessment_id=" + assessment["id"], acct["access_token"]
+        )
+        assert resp.status_code == 200 and len(resp.json()["items"]) == 1
+        return acct, asset, resp.json()["items"][0]
+
+    own, assessed_asset, finding = add_finding(owner, assets)
+    outsider, foreign_asset, foreign_finding = add_finding()
+    outsider_token = outsider["access_token"]
+    outsider_path = "/organizations/" + foreign_asset["organization_id"] + "/operations"
+    assert call(c, "GET", path, outsider_token).status_code == 404
+    assert call(c, "GET", outsider_path, token).status_code == 404
+
+    snapshot = call(c, "GET", path, token)
+    assert snapshot.status_code == 200, snapshot.text
+    evidence = snapshot.json()["evidence"]
+    finding_key = "finding:" + finding["id"]
+    foreign_key = "finding:" + foreign_finding["id"]
+    alert_key = next(k for k in evidence if k.startswith("alert:"))
+    match_key = next(k for k in evidence if k.startswith("match:"))
+    assert set(evidence) == {finding_key, alert_key, match_key}
+    assert evidence[finding_key] == {
+        "asset_id": assessed_asset["id"],
+        "assessment_id": finding["assessment_id"],
+        "fixture_type": finding["fixture_type"],
+        "severity": finding["severity"],
+    }
+    assert evidence[alert_key]["asset_id"] == endpoint_asset["id"]
+    assert set(evidence[alert_key]) == {"asset_id", "rule_id", "rule_version", "matched_count"}
+    assert evidence[match_key]["asset_id"] == endpoint_asset["id"]
+    assert set(evidence[match_key]) == {"asset_id", "indicator_id", "event_id", "fixture_type"}
+    assert foreign_key not in evidence
+
+    def open_case(choice, who=token, target=path):
+        return call(
+            c, "POST", target, who, json={"action": "open", "choice": choice, "confirm": True}
+        )
+
+    assert open_case(foreign_key).status_code == 404
+    assert open_case(finding_key, outsider_token).status_code == 404
+    assert open_case(finding_key, outsider_token, outsider_path).status_code == 404
+    for key in (finding_key, alert_key, match_key):
+        case = open_case(key)
+        assert case.status_code == 200, case.text
+        data = case.json()
+        assert data["data"]["source"] == key
+        assert data["data"]["evidence"] == evidence[key]
+        assert data["version"] == 1
+        # Evidence is snapshotted in the journal, not reconstructed from live records.
+        history = call(c, "GET", path + "/" + data["record_id"], token)
+        assert history.status_code == 200
+        assert history.json()[0]["data"]["evidence"] == evidence[key]
+    overview = call(c, "GET", path, token)
+    assert overview.status_code == 200
+    assert overview.json()["metrics"]["open"] == 3
+
+
 def test_review(lab):
     post, get, add, r, *_ = lab
     r = post("analyze", r)

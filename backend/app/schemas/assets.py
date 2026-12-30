@@ -1,10 +1,10 @@
 import ipaddress
 import re
-from datetime import datetime
-from typing import Literal
+from datetime import UTC
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, field_validator
 
 from app.schemas.identity import StrictModel
 
@@ -21,6 +21,11 @@ AuthorizationScope = Literal[
 ]
 AuthorizationStatus = Literal["active", "scheduled", "expired", "revoked", "superseded", "archived"]
 AssetAuthorizationStatus = Literal["documented", "scheduled", "none", "archived"]
+
+
+# The DB driver can return equivalent timestamps in its configured timezone.
+# Normalize aware response values so create, list and detail use UTC consistently.
+UtcDateTime = Annotated[AwareDatetime, AfterValidator(lambda value: value.astimezone(UTC))]
 
 
 def safe_text(value: str) -> str:
@@ -127,9 +132,9 @@ class AssetOutput(BaseModel):
     state: AssetState
     version: int
     created_by: UUID
-    created_at: datetime
-    updated_at: datetime
-    archived_at: datetime | None
+    created_at: UtcDateTime
+    updated_at: UtcDateTime
+    archived_at: UtcDateTime | None
     authorization_status: AssetAuthorizationStatus
     monitoring_status: Literal["not_connected"] = "not_connected"
 
@@ -142,7 +147,7 @@ class AssetPage(BaseModel):
 
 class InventorySummary(BaseModel):
     organization_id: UUID
-    generated_at: datetime
+    generated_at: UtcDateTime
     registered: int
     documented: int
     archived: int
@@ -161,11 +166,11 @@ class AuthorizationOutput(BaseModel):
     purpose: str
     evidence_reference: str
     approved_by: UUID
-    valid_from: datetime
-    expires_at: datetime
-    created_at: datetime
+    valid_from: UtcDateTime
+    expires_at: UtcDateTime
+    created_at: UtcDateTime
     version: int
-    revoked_at: datetime | None
+    revoked_at: UtcDateTime | None
     revoked_by: UUID | None
     revocation_reason: str | None
     status: AuthorizationStatus
